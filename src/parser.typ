@@ -112,13 +112,33 @@
   (core: core, annotations: annotations)
 }
 
+#let tempo-annotation-data(source) = {
+  let matched = source.match(regex("^tempo\\[\\s*(1|2|4|8|16|32|64)(\\.*)\\s*=\\s*([0-9]+)\\s*\\]$"))
+  assert(matched != none, message: "tempo must use tempo[4=96] with a supported note value")
+  let bpm = int(matched.captures.at(2))
+  assert(bpm > 0, message: "tempo BPM must be positive")
+  (
+    kind: "tempo", unit: int(matched.captures.at(0)),
+    dots: matched.captures.at(1).len(), bpm: bpm,
+    text: "", placement: "above", markup: false,
+  )
+}
+
 #let event-token-data(token) = {
   let annotation-data = text-annotation-data(token)
   let parts = annotation-data.core.split("@")
+  let annotations = annotation-data.annotations
+  let symbols = ()
+  // Consume tempo as an attachment before parsing rhythmic suffixes: its
+  // dotted beat unit must never become an augmentation dot on the host note.
+  for source in parts.slice(1) {
+    if source.starts-with("tempo[") { annotations.push(tempo-annotation-data(source)) }
+    else { symbols.push(source) }
+  }
   (
     core: parts.at(0),
-    marks: parts.slice(1).enumerate().map(((index, source)) => notation-symbol-data(source, index)),
-    annotations: annotation-data.annotations,
+    marks: symbols.enumerate().map(((index, source)) => notation-symbol-data(source, index)),
+    annotations: annotations,
   )
 }
 
@@ -198,14 +218,17 @@
   for token in tokens {
     let standalone-link = token == "(" or token == ")" or token == "~"
     let standalone-symbol = token.starts-with("sym.")
+    let standalone-tempo = token.starts-with("tempo[")
     let standalone-text = (
       token.starts-with("^\"") or token.starts-with("_\"") or
       token.starts-with("^[") or token.starts-with("_[")
     )
     let has-preceding-event = attached.len() > 0 and attached.at(attached.len() - 1) != "|"
-    if (standalone-link or standalone-symbol or standalone-text) and has-preceding-event {
+    assert(not standalone-tempo or has-preceding-event,
+      message: "tempo must follow a note in the same measure")
+    if (standalone-link or standalone-symbol or standalone-text or standalone-tempo) and has-preceding-event {
       let last = attached.at(attached.len() - 1)
-      let attachment = if standalone-symbol {
+      let attachment = if standalone-tempo or standalone-symbol {
         let symbol-source = strip-link-marks(token)
         let trailing-links = token.replace(symbol-source, "")
         trailing-links + "@" + symbol-source

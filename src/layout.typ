@@ -858,7 +858,9 @@
 }
 
 #let annotation-content(annotation, annotation-font, annotation-size) = {
-  let body = if annotation.markup {
+  let body = if annotation.at("kind", default: none) == "tempo" {
+    tempo-mark(annotation)
+  } else if annotation.markup {
     eval(annotation.text, mode: "markup")
   } else {
     annotation.text
@@ -887,7 +889,7 @@
     for item in positions {
       for annotation in item.note.annotations {
         let origin-left = calc.max(item.x - note-head-width / 2, 0pt)
-        if annotation.markup {
+        if annotation.markup or annotation.at("kind", default: none) == "tempo" {
           // Arbitrary markup cannot be split without losing its content tree
           // and style scopes, so rich annotations retain local Typst wrapping.
           fragments.at(row-index).push(annotation + (left: origin-left,))
@@ -938,10 +940,7 @@
     let items = ()
     for item in event-positions {
       for annotation in item.note.annotations {
-        items.push((
-          text: annotation.text,
-          placement: annotation.placement,
-          markup: annotation.markup,
+        items.push(annotation + (
           left: calc.max(item.x - note-head-width / 2, 0pt),
         ))
       }
@@ -955,7 +954,8 @@
       let available = calc.max(line-width - left, note-head-width * 0.5)
       let body = annotation-content(annotation, annotation-font, annotation-size)
       let intrinsic = measure(body)
-      let width = calc.min(intrinsic.width, available)
+      let width = if annotation.at("kind", default: none) == "tempo" { intrinsic.width }
+        else { calc.min(intrinsic.width, available) }
       let wrapped = block(width: width)[#body]
       boxes.push((
         placement: annotation.placement,

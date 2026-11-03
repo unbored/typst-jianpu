@@ -64,6 +64,7 @@ The jianzi syntax supports whitespace-separated items, `_` placeholders, vertica
 - `g[6 7] 1` or `grace[6 7] 1` creates grace notes before the main note.
 - `t3[1 2 3]/` or `tuplet3[1 2 3]/` creates a tuplet.
 - `1( 2 3 4)` creates a slur; `1~ 1` creates a tie.
+- `1 tempo[4=96]` places a metronome mark above the preceding note. Use `tempo[8=120]` for eighth-note beats or `tempo[4.=72]` for dotted quarter-note beats. Supported denominators are 1, 2, 4, 8, 16, 32, and 64. Spaces around `=` are allowed. The mark uses Bravura Text music glyphs, stays indivisible, and does not change duration or attached-track slots.
 - `r{ ... }` or `repeat{ ... }` creates a repeated section.
 - `|` draws a bar line and is the only automatic line-breaking opportunity.
 

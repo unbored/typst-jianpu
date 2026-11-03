@@ -2,6 +2,17 @@
 
 #import "geometry.typ": minimum-line-thickness, minimum-mark-text-factor, note-layer-metrics, notation-size-from-head-width
 
+#let tempo-mark(annotation) = {
+  let glyphs = (
+    "1": "\u{eca2}", "2": "\u{eca3}", "4": "\u{eca5}",
+    "8": "\u{eca7}", "16": "\u{eca9}", "32": "\u{ecab}", "64": "\u{ecad}",
+  )
+  text(size: 1.15em, box[
+    #text(font: "Bravura Text", fallback: false, size: 1.4em)[#glyphs.at(str(annotation.unit))#for _ in range(annotation.dots) { [#h(0.08em)#("\u{ecb7}")] }]
+    #h(0.15em)=#h(0.25em)#str(annotation.bpm)
+  ])
+}
+
 #let note-text(note) = {
   // The rendered head is currently the first character. Suffixes are parsed
   // as attributes and intentionally not shown yet.

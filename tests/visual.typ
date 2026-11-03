@@ -1,5 +1,5 @@
 #import "../jianpu.typ": jianpu, jianpu-inline, jianpu-title
-#import "../src/parser.typ": parse-measures
+#import "../src/parser.typ": parse-measures, score-tokens
 #import "../src/tracks.typ": prepare-attached-track
 #import "../src/layout.typ": apply-lyric-spacing, row-lyric-slot-count
 #import "../src/links.typ": row-event-positions
@@ -59,6 +59,20 @@
 #assert.eq(tied-model.at(3).notes.first().tie-continuation, true)
 #assert.eq(tied-model.at(3).notes.last().tie-continuation, false)
 
+#let tempo-model = parse-measures(
+  score-tokens("1/ tempo[4.=72] 2 tempo[8 = 120] | c[1 3] tempo[2=60]~ c[1 3]"),
+  24pt, 18pt, 12pt,
+)
+#let tempo-note = tempo-model.first().notes.first()
+#assert.eq(tempo-note.annotations.first().unit, 4)
+#assert.eq(tempo-note.annotations.first().dots, 1)
+#assert.eq(tempo-note.annotations.first().bpm, 72)
+#assert.eq(tempo-note.dots, 0)
+#assert.eq(tempo-note.beams, 1)
+#assert.eq(tempo-note.duration, (num: 1, den: 8))
+#assert.eq(row-lyric-slot-count(tempo-model), 3)
+#assert.eq(tempo-model.at(1).notes.first().annotations.first().unit, 2)
+
 #set text(font: (
   "Libertinus Serif",
   "Noto Serif CJK KR",
@@ -76,6 +90,25 @@
 )
 
 = 核心功能测试
+
+== 速度标记
+
+#jianpu(
+  ```melody
+  1 tempo[4=96] 2 3 4 | 5' tempo[4.=72] 6 7 1' |
+  c[1 3 5] tempo[2=60] 2 3 4 | 5 tempo[8 = 120] 6 7 1' |
+  ```,
+  ```lyrics
+  速 度 标 记 附 点 四 分 和 弦 也 可 八 分 音 符
+  ```,
+)
+
+#jianpu(```melody
+  1''' tempo[1=48] 2 3 4 | 5 tempo[16=160] 6 7 1' |
+  1 tempo[32=192] 2 3 4 | 5 tempo[64=240] 6 7 1' |
+```)
+
+#jianpu-inline("1 tempo[4=96] 2/ 3/ 4")
 
 == 延音续音不占附属轨道位置
 
