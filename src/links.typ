@@ -717,6 +717,83 @@
   )
 }
 
+#let notation-cubic-value(values, parameter) = {
+  let remaining = 1 - parameter
+  (values.at(0) * remaining * remaining * remaining +
+    values.at(1) * 3 * remaining * remaining * parameter +
+    values.at(2) * 3 * remaining * parameter * parameter +
+    values.at(3) * parameter * parameter * parameter)
+}
+
+#let notation-cubic-top(points, left, right, depth: 0) = {
+  let xs = points.map(point => point.at(0))
+  let ys = points.map(point => point.at(1))
+  if calc.max(..xs) < left or calc.min(..xs) > right { return none }
+  if calc.min(..xs) >= left and calc.max(..xs) <= right {
+    let coefficient-a = (-ys.at(0) + 3 * ys.at(1) - 3 * ys.at(2) + ys.at(3)) / 1pt
+    let coefficient-b = 2 * (ys.at(0) - 2 * ys.at(1) + ys.at(2)) / 1pt
+    let coefficient-c = (ys.at(1) - ys.at(0)) / 1pt
+    let roots = ()
+    if calc.abs(coefficient-a) < 0.0000001 {
+      if calc.abs(coefficient-b) > 0.0000001 { roots.push(-coefficient-c / coefficient-b) }
+    } else {
+      let discriminant = coefficient-b * coefficient-b - 4 * coefficient-a * coefficient-c
+      if discriminant >= 0 {
+        roots.push((-coefficient-b - calc.sqrt(discriminant)) / (2 * coefficient-a))
+        roots.push((-coefficient-b + calc.sqrt(discriminant)) / (2 * coefficient-a))
+      }
+    }
+    let top = calc.min(ys.first(), ys.last())
+    for root in roots {
+      if root > 0 and root < 1 { top = calc.min(top, notation-cubic-value(ys, root)) }
+    }
+    return top
+  }
+  // Subdivide only where a box edge cuts the curve. Control-point hulls also
+  // cover tilted curves whose x coordinates are not monotonic near an endpoint.
+  if depth >= 14 { return calc.min(..ys) }
+  let midpoint(first, second) = ((first.at(0) + second.at(0)) / 2, (first.at(1) + second.at(1)) / 2)
+  let first = midpoint(points.at(0), points.at(1))
+  let middle = midpoint(points.at(1), points.at(2))
+  let last = midpoint(points.at(2), points.at(3))
+  let first-middle = midpoint(first, middle)
+  let last-middle = midpoint(middle, last)
+  let center = midpoint(first-middle, last-middle)
+  let tops = (
+    notation-cubic-top((points.first(), first, first-middle, center), left, right, depth: depth + 1),
+    notation-cubic-top((center, last-middle, last, points.last()), left, right, depth: depth + 1),
+  ).filter(value => value != none)
+  if tops.len() == 0 { none } else { calc.min(..tops) }
+}
+
+#let notation-link-overlap-height(profile, left, right) = {
+  let width = profile.span.width
+  let thickness = profile.thickness
+  let segments = if profile.mode == "complete" {
+    (profile.height + thickness / 2, profile.height - thickness / 2).map(lift => {
+      let controls = notation-control-geometry(width, profile.start-y, profile.end-y, lift)
+      ((0pt, profile.start-y), controls.first, controls.second, (width, profile.end-y))
+    })
+  } else {
+    let endpoint = if profile.mode == "incoming" { profile.end-y } else { profile.start-y }
+    (endpoint - profile.height - thickness / 2, endpoint - profile.height + thickness / 2).map(peak => {
+      let start = if profile.mode == "incoming" { peak } else { endpoint }
+      let end = if profile.mode == "outgoing" { peak } else { endpoint }
+      if profile.mode == "through" {
+        let offset = peak - (endpoint - profile.height)
+        start += offset
+        end += offset
+      }
+      ((0pt, start), (width * 0.20, peak), (width * 0.80, peak), (width, end))
+    })
+  }
+  let outline = thickness * 0.09
+  let tops = segments.map(points => notation-cubic-top(
+    points, left - profile.span.left - outline, right - profile.span.left + outline,
+  )).filter(value => value != none)
+  if tops.len() == 0 { 0pt } else { calc.max(0pt, -calc.min(..tops) + outline) }
+}
+
 #let notation-arc(width, start-y, end-y, height, thickness: 0.08em) = {
   let outer = notation-control-geometry(width, start-y, end-y, height + thickness / 2)
   let inner = notation-control-geometry(width, start-y, end-y, height - thickness / 2)

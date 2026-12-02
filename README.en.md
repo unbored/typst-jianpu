@@ -39,6 +39,10 @@ Inline notation inherits the surrounding text size:
 Text before #jianpu-inline("1 2/ 3//. 4'") text after.
 ```
 
+## Rich Annotations
+
+Rich note annotations `^[...]` and `_[...]` can call external renderers through `annotation-scope`, for example `annotation-scope: (jianzi: single-jianzi)` with `1^[#jianzi("散勾一")]`. Here `single-jianzi` is the renderer returned by the external package's `init()`. The same parameter works with `jianpu-inline`. Only explicitly supplied names and Typst's standard scope are available; quoted plain-text annotations remain literal. Inserted content uses the usual annotation sizing and collision avoidance without consuming a track slot.
+
 ## Custom Tracks
 
 Register an external raw language with `tracks`. The score renderer has no dependency on the extension package:
@@ -51,7 +55,9 @@ Here `init-track` comes from the separate jianzi package. Attached tracks follow
 
 A descriptor provides `parse(source)`, returning an array with `none` for skipped slots, and `render-item(data)`, returning `(body: content, anchor-x: length)` in a Typst context. The body is a fully laid-out box, and the anchor is measured from its left edge before scaling. Optional `height` (default `1em`) and `gap` (default `0.2em`) are resolved against the score size. The jianzi adapter defaults to `2em` height.
 
-The jianzi syntax supports whitespace-separated items, `_` placeholders, vertical annotation groups `a[a,b]`, and horizontal groups `g1[a,a[b,c]]`. Reference indices start at zero; `g[...]` means `g0[...]`. Only ASCII commas are accepted. Content may extend beyond the score edges, but adjacent visible items retain their minimum gap.
+The jianzi syntax uses whitespace to separate note slots, `_` to skip a slot, and ASCII commas to join horizontal members. `g1[...]` selects a zero-based alignment reference. Annotation boxes such as `a[琴九]` use longest matching glyph names and aliases, with a single-character fallback; parenthesized formulas stay intact. Inside `a[]`, commas first divide columns, then up to four units stack vertically within each column; spaces are forbidden. Prefer `a[下九,吟]` for one note slot and `a{琴九 六,七}` for an annotation scope across multiple slots. Content may extend beyond the score edges, but adjacent visible items retain their minimum gap.
+
+Single quotes preserve a natural-input combination as one annotation unit: `a[上'游吟'九]` stacks three units. Quotes cannot nest; explicit formulas still use parentheses.
 
 ## Basic Syntax
 

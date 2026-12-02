@@ -87,9 +87,23 @@ typst compile --root . examples/showcase.typ showcase.png
 - `justify-last`：是否对齐最后一行，默认关闭；其余各行始终两端对齐。
 - `first-indent`：首行缩进，默认 `24pt`。
 - `lyrics-font`：歌词字体；默认 `none`，即继承调用位置的正文字体。
+- `annotation-scope`：富文本标注可访问的函数与变量字典，默认空；仅作用于 `^[...]` 和 `_[...]`，不解析 `^"..."`、`_"..."` 中的普通文字。
 - `tracks`：外部附属 raw 类型的处理器字典，默认空；内置的旋律和歌词不需要注册。
 
-`jianpu-inline` 提供 `font`、`sort-chords` 和 `compact` 可选参数；字号自动继承调用位置的文字字号，`compact` 默认关闭。
+`jianpu-inline` 提供 `font`、`sort-chords`、`compact` 和 `annotation-scope` 可选参数；字号自动继承调用位置的文字字号，`compact` 默认关闭。
+
+富文本标注不会自动访问调用处的局部变量。要插入其他包生成的内容，请显式传入作用域。例如，`single-jianzi` 为减字包 `init()` 返回的渲染函数时：
+
+````typst
+#jianpu(
+  annotation-scope: (jianzi: single-jianzi),
+  ```melody
+  1^[#jianzi("散勾一")] 2 3_[#text(size: 2em)[#jianzi("大九")]] 4 |
+  ```,
+)
+````
+
+传入的名称不必与原变量名一致；也可通过 `jianpu.with(annotation-scope: (...))` 预先绑定。插入内容参与现有标注的宽高测量和避让，不占附属 track 位置，也不要求 jianpu 依赖相应扩展包。
 
 raw 的语言标记用于声明 track 类型。`lyrics` 会附着到它前面最近的一条 `melody`，并与旋律使用相同的换行和音符中心坐标。
 
@@ -121,12 +135,14 @@ raw 的语言标记用于声明 track 类型。`lyrics` 会附着到它前面最
   1 2 3 4 |
   ```,
   ```jianzi
-  大九挑七 a[琴] g1[大九,a[琴,九]] _
+  大九挑七 a[琴] g1[大九,a[琴九]] _
   ```,
 )
 ````
 
-本地跨仓库示例需要将编译根目录设为上层目录，例如 `typst compile --root .. tests/jianzi.typ tests/jianzi.pdf`。`jianzi` 中空白分隔顶层项，`_` 跳过一个位置，`a[...]` 竖排最多四个注释减字，`gN[...]` 横排并以第 `N` 个成员居中对齐（从 `0` 起算）。`g[...]` 等同于 `g0[...]`，`a` 可嵌套于 `g`；组分隔符只接受英文逗号。
+本地跨仓库示例需要将编译根目录设为上层目录，例如 `typst compile --root .. tests/jianzi.typ tests/jianzi.pdf`。`jianzi` 中空白分隔音符位置，`_` 跳过一个位置，英文逗号横向合组；`gN[...]` 指定定位成员（从 `0` 起算）。`a[琴九]` 按字库名称与 alias 最长匹配后竖排，最多四个单元，不接受空白；括号算式整体保留。`a[琴,九]` 是横排的半高注释，`a{琴九 六,七}` 则是在连续两个音符下分别放置注释。`大九,a[琴九]` 可省去外层 `g[]`。
+
+自然输入组合可用单引号保留为一个单元，例如 `a[上'游吟'九]` 依次竖排“上”、整体组合的“游吟”、“九”；单引号不可嵌套。显式算式仍用括号，例如 `a[上(吟/猱)九]`。
 
 通用扩展描述包含 `parse(source)` 和 `render-item(data)`：前者返回数组（`none` 表示跳过），后者在 Typst context 中返回 `(body: content, anchor-x: length)`。`body` 应是内部布局完成的盒子，`anchor-x` 相对盒子左缘，采用缩放前坐标。可配置 `height`（默认 `1em`）和 `gap`（默认 `0.2em`），其中 `em` 按简谱字号计算；`init-track()` 默认提供 `height: 2em`。
 

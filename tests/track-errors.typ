@@ -18,6 +18,10 @@
   jianpu(tracks: (sample: invalid), raw("1", lang: "melody"), raw("one", lang: "sample"))
 } else if case == "reserved" {
   jianpu(tracks: (lyrics: adapter), raw("1", lang: "melody"))
+} else if case == "annotation-scope" {
+  jianpu("1", annotation-scope: ())
+} else if case == "annotation-name" {
+  jianpu("1^[#unknown-renderer()]")
 } else {
   panic("unknown track test case")
 }

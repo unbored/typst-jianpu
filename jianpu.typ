@@ -16,6 +16,7 @@
   justify-last: false,
   first-indent: 24pt,
   lyrics-font: none,
+  annotation-scope: (:),
   tracks: (:),
 ) = context {
   // Capture the surrounding document font before the notation switches to
@@ -25,6 +26,7 @@
   let resolved-size = size.abs + size.em * text.size
   set text(font: font, size: size, weight: "bold")
   validate-track-descriptors(tracks)
+  assert(type(annotation-scope) == dictionary, message: "annotation-scope must be a dictionary")
 
   // Internal geometry stays private even though its calculation now lives in
   // a dedicated module.
@@ -77,13 +79,15 @@
           lyric-tracks: system.lyrics,
           lyric-font: actual-lyrics-font,
           annotation-font: body-font,
+          annotation-scope: annotation-scope,
         )
       }),
     )
   })
 }
 
-#let jianpu-inline(source, font: "Arial", sort-chords: true, compact: false) = context {
+#let jianpu-inline(source, font: "Arial", sort-chords: true, compact: false, annotation-scope: (:)) = context {
+  assert(type(annotation-scope) == dictionary, message: "annotation-scope must be a dictionary")
   let size = text.size
   let body-font = text.font
   set text(font: font, size: size, weight: "bold")
@@ -112,6 +116,7 @@
       geometry.dot-radius,
       geometry.dot-gap,
       annotation-font: body-font,
+      annotation-scope: annotation-scope,
     )
   }
 }

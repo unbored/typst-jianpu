@@ -857,11 +857,11 @@
   }
 }
 
-#let annotation-content(annotation, annotation-font, annotation-size) = {
+#let annotation-content(annotation, annotation-font, annotation-size, annotation-scope: (:)) = {
   let body = if annotation.at("kind", default: none) == "tempo" {
     tempo-mark(annotation)
   } else if annotation.markup {
-    eval(annotation.text, mode: "markup")
+    eval(annotation.text, mode: "markup", scope: annotation-scope)
   } else {
     annotation.text
   }
@@ -933,7 +933,7 @@
   fragments
 }
 
-#let annotation-boxes(event-positions, line-width, note-head-width, annotation-font, annotation-fragments: none) = {
+#let annotation-boxes(event-positions, line-width, note-head-width, annotation-font, annotation-fragments: none, annotation-scope: (:)) = {
   let boxes = ()
   let annotation-size = notation-size-from-head-width(note-head-width) * 0.90
   let sources = if annotation-fragments == none {
@@ -952,7 +952,7 @@
   for annotation in sources {
       let left = annotation.left
       let available = calc.max(line-width - left, note-head-width * 0.5)
-      let body = annotation-content(annotation, annotation-font, annotation-size)
+      let body = annotation-content(annotation, annotation-font, annotation-size, annotation-scope: annotation-scope)
       let intrinsic = measure(body)
       let width = if annotation.at("kind", default: none) == "tempo" { intrinsic.width }
         else { calc.min(intrinsic.width, available) }
@@ -1156,6 +1156,7 @@
   lyric-lines: (),
   lyric-font: none,
   annotation-font: none,
+  annotation-scope: (:),
   annotation-fragments: none,
   justify: true,
 ) = context {
@@ -1192,6 +1193,9 @@
   let endpoint-clearance = beam-note-width * 0.16
   let max-link-arc-height = 0pt
   let max-link-obstacle-height = 0pt
+  // Drawing and annotation avoidance share coordinates relative to the digit
+  // top, so neither needs to infer a curve's height from unrelated row content.
+  let link-profiles = ()
   for item in note-positions {
     max-link-obstacle-height = calc.max(
       max-link-obstacle-height,
@@ -1201,6 +1205,21 @@
   for link in notation-links {
     let base-height = notation-link-base-height(link, note-positions, line-width, beam-note-width)
     let shape = notation-link-shape(link, note-positions, line-width, base-height, beam-note-width, dot-radius, dot-gap, endpoint-clearance)
+    let span = row-link-span(link, note-positions, line-width, beam-note-width)
+    let mode = notation-link-mode(link)
+    let start-upper = if span.start == none { 0pt } else { notation-link-item-upper-height(span.start, beam-note-width, dot-radius, dot-gap) }
+    let end-upper = if span.end == none { 0pt } else { notation-link-item-upper-height(span.end, beam-note-width, dot-radius, dot-gap) }
+    let start-y = -start-upper - endpoint-clearance - shape.start-lift - shape.shift
+    let end-y = -end-upper - endpoint-clearance - shape.end-lift - shape.shift
+    if mode == "through" {
+      start-y = -max-link-obstacle-height - endpoint-clearance
+      end-y = start-y
+    }
+    link-profiles.push((
+      span: span, mode: mode, start-y: start-y, end-y: end-y,
+      height: if mode == "through" { beam-note-width * 0.08 } else { shape.height },
+      thickness: notation-size-from-head-width(beam-note-width) * 0.08,
+    ))
     max-link-arc-height = calc.max(
       max-link-arc-height,
       shape.height + shape.shift,
@@ -1228,6 +1247,7 @@
     beam-note-width,
     annotation-font,
     annotation-fragments: annotation-fragments,
+    annotation-scope: annotation-scope,
   )
   let annotation-upper-reserve = 0pt
   let row-lower-height = 0pt
@@ -1239,13 +1259,8 @@
   for annotation in annotations {
     if annotation.placement == "above" {
       let obstacle = annotation-local-upper-height(annotation, event-positions, beam-note-width, dot-radius, dot-gap)
-      for link in notation-links {
-        let span = row-link-span(link, note-positions, line-width, beam-note-width)
-        if span.left <= annotation.right and span.right >= annotation.left {
-          let base-height = notation-link-base-height(link, note-positions, line-width, beam-note-width)
-          let shape = notation-link-shape(link, note-positions, line-width, base-height, beam-note-width, dot-radius, dot-gap, endpoint-clearance)
-          obstacle = calc.max(obstacle, max-link-obstacle-height + shape.height + shape.shift + endpoint-clearance)
-        }
+      for profile in link-profiles {
+        obstacle = calc.max(obstacle, notation-link-overlap-height(profile, annotation.left, annotation.right))
       }
       for fragment in tuplet-fragments {
         if fragment.x <= annotation.right and fragment.x + fragment.width >= annotation.left {
@@ -1317,26 +1332,19 @@
     #grid(columns: columns, gutter: 0pt, ..cells)
     // Links are row-level overlays, so a span may cross a bar line without
     // changing measure widths or the note/beam alignment underneath.
-    #for link in notation-links {
-      let span = row-link-span(link, note-positions, line-width, beam-note-width)
-      let base-arc-height = notation-link-base-height(link, note-positions, line-width, beam-note-width)
-      let shape = notation-link-shape(link, note-positions, line-width, base-arc-height, beam-note-width, dot-radius, dot-gap, endpoint-clearance)
-      // Use the same clearance above a digit or its upper-dot stack. This
-      // keeps unmarked endpoints from appearing noticeably tighter.
-      let digit-endpoint = upper-dot-height - endpoint-clearance
-      let start-upper-height = if span.start == none { 0pt } else { notation-link-item-upper-height(span.start, beam-note-width, dot-radius, dot-gap) }
-      let end-upper-height = if span.end == none { 0pt } else { notation-link-item-upper-height(span.end, beam-note-width, dot-radius, dot-gap) }
-      let start-y = (if start-upper-height > 0pt { upper-dot-height - start-upper-height - endpoint-clearance } else { digit-endpoint }) - shape.start-lift - shape.shift
-      let end-y = (if end-upper-height > 0pt { upper-dot-height - end-upper-height - endpoint-clearance } else { digit-endpoint }) - shape.end-lift - shape.shift
+    #for profile in link-profiles {
+      let span = profile.span
+      let start-y = upper-dot-height + profile.start-y
+      let end-y = upper-dot-height + profile.end-y
       place(top + left, dx: span.left)[
-        #if span.start != none and span.end != none {
-          notation-arc(span.width, start-y, end-y, shape.height)
-        } else if span.start != none {
-          notation-open-arc(span.width, start-y, shape.height, "outgoing")
-        } else if span.end != none {
-          notation-open-arc(span.width, end-y, shape.height, "incoming")
+        #if profile.mode == "complete" {
+          notation-arc(span.width, start-y, end-y, profile.height, thickness: profile.thickness)
+        } else if profile.mode == "outgoing" {
+          notation-open-arc(span.width, start-y, profile.height, "outgoing", thickness: profile.thickness)
+        } else if profile.mode == "incoming" {
+          notation-open-arc(span.width, end-y, profile.height, "incoming", thickness: profile.thickness)
         } else {
-          notation-through-arc(span.width, beam-note-width * 0.16, beam-note-width * 0.08)
+          notation-through-arc(span.width, start-y, profile.height, thickness: profile.thickness)
         }
       ]
     }
@@ -1438,6 +1446,7 @@
   dot-radius,
   dot-gap,
   annotation-font: none,
+  annotation-scope: (:),
 ) = {
   if track.measures.len() == 0 {
     []
@@ -1475,6 +1484,7 @@
         dot-radius: dot-radius,
         dot-gap: dot-gap,
         annotation-font: annotation-font,
+        annotation-scope: annotation-scope,
         justify: false,
       )
     ]
@@ -1500,6 +1510,7 @@
   lyric-tracks: (),
   lyric-font: none,
   annotation-font: none,
+  annotation-scope: (:),
 ) = context {
   let lyric-capacity = row-lyric-slot-count(track.measures)
   for lyric-track in lyric-tracks {
@@ -1593,6 +1604,7 @@
         lyric-lines: row-lyric-lines.at(index),
         lyric-font: lyric-font,
         annotation-font: annotation-font,
+        annotation-scope: annotation-scope,
         annotation-fragments: row-annotations.at(index),
         justify: justify-last or index < rows.len() - 1,
       )

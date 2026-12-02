@@ -2,7 +2,7 @@
 #import "../src/parser.typ": parse-measures, score-tokens
 #import "../src/tracks.typ": prepare-attached-track
 #import "../src/layout.typ": apply-lyric-spacing, row-lyric-slot-count
-#import "../src/links.typ": row-event-positions
+#import "../src/links.typ": row-event-positions, notation-link-overlap-height
 
 // Generic extension checks use no external package. An off-center anchor
 // must scale with the box, and _ must retain its empty main-note slot.
@@ -73,6 +73,21 @@
 #assert.eq(row-lyric-slot-count(tempo-model), 3)
 #assert.eq(tempo-model.at(1).notes.first().annotations.first().unit, 2)
 
+#let curve-probe = (
+  span: (left: 0pt, width: 100pt), mode: "complete",
+  start-y: 0pt, end-y: 0pt, height: 12pt, thickness: 1pt,
+)
+#let peak-clearance = notation-link-overlap-height(curve-probe, 45pt, 55pt)
+#let edge-clearance = notation-link-overlap-height(curve-probe, 0pt, 5pt)
+#assert(calc.abs(peak-clearance - 9.465pt) < 0.001pt)
+#assert(edge-clearance > 0pt and edge-clearance < 3pt)
+#assert.eq(notation-link-overlap-height(curve-probe, 110pt, 120pt), 0pt)
+#let outgoing-clearance = notation-link-overlap-height(curve-probe + (mode: "outgoing"), 99pt, 100pt)
+#let incoming-clearance = notation-link-overlap-height(curve-probe + (mode: "incoming"), 0pt, 1pt)
+#assert(calc.abs(outgoing-clearance - incoming-clearance) < 0.001pt)
+#assert(outgoing-clearance > peak-clearance)
+#assert(notation-link-overlap-height(curve-probe + (mode: "through"), 45pt, 55pt) > peak-clearance)
+
 #set text(font: (
   "Libertinus Serif",
   "Noto Serif CJK KR",
@@ -109,6 +124,16 @@
 ```)
 
 #jianpu-inline("1 tempo[4=96] 2/ 3/ 4")
+
+== 速度及文字只避让相交的曲线部分
+
+#jianpu(first-indent: 0pt, ```melody
+  g[1''' 2''' 3'''] 1 2 3 | 1 tempo[4=38] 2( 5/) 3 |
+```)
+
+#jianpu(first-indent: 0pt, ```melody
+  g[1''' 2''' 3'''] 1 2 3 | 1 ^"慢板" 2( 5/) 3 |
+```)
 
 == 延音续音不占附属轨道位置
 
@@ -302,6 +327,15 @@ t3[g[6 7] 1 2]/ 3 | t3[4 5 g<[6 7]]/ 1 |
 )
 
 === Typst 富文本标注
+
+#let annotation-stamp(value) = box(inset: 2pt, stroke: 0.4pt)[#value]
+#let annotation-scope = (stamp: annotation-stamp, caption: "外部内容")
+#jianpu(annotation-scope: annotation-scope,
+  ```melody
+  1^[#stamp(caption)] 2 3_[#stamp("下方")] 4 |
+  ```,
+)
+#jianpu-inline("1^[#stamp(caption)] 2 3", annotation-scope: annotation-scope)
 
 #jianpu(
   first-indent: 0pt,
